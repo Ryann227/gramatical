@@ -3,5 +3,8 @@
     <Platform Name="x64" />
     <Platform Name="x86" />
   </Configurations>
+  <Project Path="../InstaladorGramaticalTower/InstaladorGramaticalTower.vdproj" Type="Installer">
+    <Build Solution="Release|x64" />
+  </Project>
   <Project Path="gramatical/gramatical.vcxproj" Id="3acb2e93-ea2e-4fa7-b29d-707bdf021a76" />
 </Solution>

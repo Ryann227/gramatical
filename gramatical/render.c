@@ -61,10 +61,55 @@ static const char* u8(const char* s)
     return dst;
 }
 
-#define al_draw_text(f, c, x, y, fl, t) al_draw_text((f), (c), (x), (y), (fl), u8(t))
-#define al_get_text_width(f, t) al_get_text_width((f), u8(t))
+/* ---- Escala da janela ------------------------------------------------
+ * O jogo e desenhado direto na janela com uma transformacao de escala (g_base),
+ * entao formas ficam nitidas em qualquer resolucao. As fontes sao carregadas
+ * ja multiplicadas por g_esc (ver gramatical.c) e desenhadas com a escala
+ * inversa, para o texto sair 1:1 nos pixels da tela, sem borrar. */
+static ALLEGRO_TRANSFORM g_base;
+static float g_esc = 1.0f;
+
+static void atualizar_base(const Fontes* f)
+{
+    g_esc = (f->escala > 0.0f) ? f->escala : 1.0f;
+    al_identity_transform(&g_base);
+    al_scale_transform(&g_base, g_esc, g_esc);
+    al_translate_transform(&g_base, f->off_x, f->off_y);
+}
+
+/* Aplica, em volta do ponto (x, y), a escala inversa (1/g_esc) sobre a transformacao atual */
+static void usar_transform_texto(float x, float y, ALLEGRO_TRANSFORM* guardada)
+{
+    ALLEGRO_TRANSFORM local;
+    al_copy_transform(guardada, al_get_current_transform());
+    al_identity_transform(&local);
+    al_translate_transform(&local, -x, -y);
+    al_scale_transform(&local, 1.0f / g_esc, 1.0f / g_esc);
+    al_translate_transform(&local, x, y);
+    al_compose_transform(&local, guardada);
+    al_use_transform(&local);
+}
+
+static void txt_desenha(ALLEGRO_FONT* f, ALLEGRO_COLOR c, float x, float y, int fl, const char* s)
+{
+    ALLEGRO_TRANSFORM guardada;
+    usar_transform_texto(x, y, &guardada);
+    (al_draw_text)(f, c, x, y, fl, s);
+    al_use_transform(&guardada);
+}
+
+static void txt_multilinha(ALLEGRO_FONT* f, ALLEGRO_COLOR c, float x, float y, float w, float lh, int fl, const char* s)
+{
+    ALLEGRO_TRANSFORM guardada;
+    usar_transform_texto(x, y, &guardada);
+    (al_draw_multiline_text)(f, c, x, y, w * g_esc, lh * g_esc, fl, s);
+    al_use_transform(&guardada);
+}
+
+#define al_draw_text(f, c, x, y, fl, t) txt_desenha((f), (c), (x), (y), (fl), u8(t))
+#define al_get_text_width(f, t) ((float)al_get_text_width((f), u8(t)) / g_esc)
 #define al_draw_multiline_text(f, c, x, y, w, lh, fl, t) \
-        al_draw_multiline_text((f), (c), (x), (y), (w), (lh), (fl), u8(t))
+        txt_multilinha((f), (c), (x), (y), (w), (lh), (fl), u8(t))
 
 /* Cores*/
 
@@ -142,7 +187,7 @@ static void maiusculas(char* dst, size_t n, const char* src)
 
 static float centro_y(const ALLEGRO_FONT* f, float y, float h)
 {
-    return y + (h - al_get_font_line_height((ALLEGRO_FONT*)f)) / 2.0f;
+    return y + (h - al_get_font_line_height((ALLEGRO_FONT*)f) / g_esc) / 2.0f;
 }
 
 static void desenha_coracao(float x, float y, float s, ALLEGRO_COLOR c)
@@ -815,6 +860,9 @@ void render_jogo(const Jogo* j, const Fontes* f)
     ALLEGRO_TRANSFORM t;
     int idx = 0, alcance = 0, tipo, i;
 
+    atualizar_base(f);
+    al_use_transform(&g_base);   /* escala da janela vale para todas as telas */
+
     if (j->tela == TELA_MENU) { tela_menu(j, f);     return; }
     if (j->tela == TELA_HISTORIA) { tela_historia(j, f); return; }
     if (j->tela == TELA_INTRO) { tela_intro(j, f);    return; }
@@ -823,6 +871,7 @@ void render_jogo(const Jogo* j, const Fontes* f)
 
     al_identity_transform(&t);
     al_translate_transform(&t, -j->cam_x, 0.0f);
+    al_compose_transform(&t, &g_base);
     al_use_transform(&t);
 
     desenha_tiles(j);
@@ -849,8 +898,7 @@ void render_jogo(const Jogo* j, const Fontes* f)
         }
     }
 
-    al_identity_transform(&t);
-    al_use_transform(&t);
+    al_use_transform(&g_base);
 
     desenha_hud(j, f);
     if (j->tela == TELA_JOGANDO) {

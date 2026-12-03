@@ -10,6 +10,7 @@ typedef struct {
     ALLEGRO_FONT* normal;    /* ~18 px: mensagens e HUD   */
     ALLEGRO_FONT* grande;    /* ~42 px: títulos           */
     ALLEGRO_BITMAP* fundo_menu; /* menu.png (pode ser NULL) */
+    float escala, off_x, off_y; /* escala e margens da janela (preenchidos em gramatical.c) */
 } Fontes;
 
 void render_jogo(const Jogo* j, const Fontes* f);
