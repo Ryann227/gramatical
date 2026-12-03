@@ -12,9 +12,9 @@
 
 #define FPS 60.0
 
- /* Procura uma fonte TTF. Para os acentos aparecerem direito, coloque um
-  * arquivo "assets/font.ttf" ao lado do executável (qualquer fonte livre).
-  * Se nada for encontrado, usa a fonte embutida do Allegro (sem acentos). A IA que nos auxiliou */
+/* Procura uma fonte TTF. Para os acentos aparecerem direito, coloque um
+ * arquivo "assets/font.ttf" ao lado do executável (qualquer fonte livre).
+ * Se nada for encontrado, usa a fonte embutida do Allegro (sem acentos). A IA que nos auxiliou */
 static ALLEGRO_FONT* carregar_fonte(int tamanho)
 {
     static const char* candidatos[] = {
@@ -56,6 +56,21 @@ static ALLEGRO_BITMAP* carregar_menu(void)
     return b;
 }
 
+/* Recalcula escala e margens para o jogo (LARGURA_TELA x ALTURA_TELA) caber na janela
+ * mantendo a proporcao. Chamada na abertura e a cada mudanca de tamanho da janela. */
+static void calcular_escala(ALLEGRO_DISPLAY* tela, float* escala, float* off_x, float* off_y)
+{
+    int w = al_get_display_width(tela);
+    int h = al_get_display_height(tela);
+    float ex = (float)w / LARGURA_TELA;
+    float ey = (float)h / ALTURA_TELA;
+
+    *escala = (ex < ey) ? ex : ey;
+    if (*escala <= 0.0f) *escala = 1.0f;      /* janela minimizada */
+    *off_x = (w - LARGURA_TELA * (*escala)) / 2.0f;
+    *off_y = (h - ALTURA_TELA * (*escala)) / 2.0f;
+}
+
 int main(void)
 {
     ALLEGRO_DISPLAY* tela = NULL;
@@ -65,6 +80,12 @@ int main(void)
     static Jogo jogo;
     Entrada in = { 0, 0, 0, 0 };
     int rodando = 1, redesenhar = 1;
+
+    /* Janela redimensionavel: o jogo e desenhado num bitmap de LARGURA_TELA x ALTURA_TELA
+     * e esticado para a janela, com faixas pretas se a proporcao for diferente. */
+    ALLEGRO_BITMAP* buffer = NULL;
+    float escala = 1.0f, off_x = 0.0f, off_y = 0.0f;
+    int flags_ant;
 
     if (!al_init()) { fprintf(stderr, "Falha ao iniciar o Allegro.\n"); return 1; }
     if (!al_init_primitives_addon()) { fprintf(stderr, "Falha no addon de primitivas.\n"); return 1; }
@@ -76,9 +97,18 @@ int main(void)
         return 1;
     }
 
+    al_set_new_display_flags(ALLEGRO_RESIZABLE);
     tela = al_create_display(LARGURA_TELA, ALTURA_TELA);
     if (!tela) { fprintf(stderr, "Falha ao criar a janela.\n"); return 1; }
     al_set_window_title(tela, "Gramatical Tower");
+
+    calcular_escala(tela, &escala, &off_x, &off_y);
+
+    flags_ant = al_get_new_bitmap_flags();
+    al_set_new_bitmap_flags(flags_ant | ALLEGRO_MIN_LINEAR | ALLEGRO_MAG_LINEAR);
+    buffer = al_create_bitmap(LARGURA_TELA, ALTURA_TELA);
+    al_set_new_bitmap_flags(flags_ant);
+    if (!buffer) { fprintf(stderr, "Falha ao criar o buffer de desenho.\n"); return 1; }
 
     timer = al_create_timer(1.0 / FPS);
     fila = al_create_event_queue();
@@ -107,6 +137,12 @@ int main(void)
             rodando = 0;
             break;
 
+        case ALLEGRO_EVENT_DISPLAY_RESIZE:
+            al_acknowledge_resize(tela);
+            calcular_escala(tela, &escala, &off_x, &off_y);
+            redesenhar = 1;
+            break;
+
         case ALLEGRO_EVENT_TIMER: {
             ALLEGRO_KEYBOARD_STATE ks;
             al_get_keyboard_state(&ks);
@@ -125,6 +161,12 @@ int main(void)
             case ALLEGRO_KEY_ESCAPE:
                 if (jogo.tela == TELA_MENU) rodando = 0;   /* no menu, ESC fecha        */
                 else jogo_iniciar(&jogo);                  /* nas outras, volta ao menu */
+                break;
+            case ALLEGRO_KEY_F11:                          /* alterna tela cheia / janela */
+                al_toggle_display_flag(tela, ALLEGRO_FULLSCREEN_WINDOW,
+                    !(al_get_display_flags(tela) & ALLEGRO_FULLSCREEN_WINDOW));
+                calcular_escala(tela, &escala, &off_x, &off_y);
+                redesenhar = 1;
                 break;
             case ALLEGRO_KEY_ENTER:
             case ALLEGRO_KEY_PAD_ENTER:
@@ -150,16 +192,16 @@ int main(void)
             break;
 
         case ALLEGRO_EVENT_MOUSE_AXES:
-            jogo.mouse_x = (float)ev.mouse.x;
-            jogo.mouse_y = (float)ev.mouse.y;
+            jogo.mouse_x = (ev.mouse.x - off_x) / escala;
+            jogo.mouse_y = (ev.mouse.y - off_y) / escala;
             if (ev.mouse.dz != 0) jogo_ciclar_feitico(&jogo, ev.mouse.dz > 0 ? -1 : 1);
             break;
 
         case ALLEGRO_EVENT_MOUSE_BUTTON_DOWN:
             if (ev.mouse.button == 1) {
-                jogo.mouse_x = (float)ev.mouse.x;
-                jogo.mouse_y = (float)ev.mouse.y;
-                jogo_clique(&jogo, (float)ev.mouse.x, (float)ev.mouse.y);
+                jogo.mouse_x = (ev.mouse.x - off_x) / escala;
+                jogo.mouse_y = (ev.mouse.y - off_y) / escala;
+                jogo_clique(&jogo, jogo.mouse_x, jogo.mouse_y);
             }
             break;
 
@@ -168,7 +210,12 @@ int main(void)
         }
 
         if (redesenhar && al_is_event_queue_empty(fila)) {
+            al_set_target_bitmap(buffer);
             render_jogo(&jogo, &fontes);
+            al_set_target_backbuffer(tela);
+            al_clear_to_color(al_map_rgb(0, 0, 0));
+            al_draw_scaled_bitmap(buffer, 0, 0, LARGURA_TELA, ALTURA_TELA,
+                off_x, off_y, LARGURA_TELA * escala, ALTURA_TELA * escala, 0);
             al_flip_display();
             redesenhar = 0;
         }
@@ -180,6 +227,7 @@ int main(void)
     if (fontes.fundo_menu) al_destroy_bitmap(fontes.fundo_menu);
     al_destroy_event_queue(fila);
     al_destroy_timer(timer);
+    if (buffer) al_destroy_bitmap(buffer);
     al_destroy_display(tela);
     return 0;
 }
