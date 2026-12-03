@@ -1,18 +1,11 @@
-/*
- * main.c - Inicialização do Allegro 5, laço principal e entrada.
- *
- * O laço usa passo fixo de 60 quadros por segundo: o timer dispara 60 vezes
- * por segundo e cada disparo chama jogo_atualizar() uma vez. O desenho só
- * acontece quando a fila de eventos está vazia.
- */
-#define _CRT_SECURE_NO_WARNINGS
+﻿#define _CRT_SECURE_NO_WARNINGS
 #include <stdio.h>
 
 #include <allegro5/allegro.h>
 #include <allegro5/allegro_primitives.h>
 #include <allegro5/allegro_font.h>
 #include <allegro5/allegro_ttf.h>
-#include <allegro5/allegro_image.h>   /* carregar o menu.png */
+#include <allegro5/allegro_image.h>  
 
 #include "jogo.h"
 #include "render.h"
@@ -21,7 +14,7 @@
 
  /* Procura uma fonte TTF. Para os acentos aparecerem direito, coloque um
   * arquivo "assets/font.ttf" ao lado do executável (qualquer fonte livre).
-  * Se nada for encontrado, usa a fonte embutida do Allegro (sem acentos). */
+  * Se nada for encontrado, usa a fonte embutida do Allegro (sem acentos). A IA que nos auxiliou */
 static ALLEGRO_FONT* carregar_fonte(int tamanho)
 {
     static const char* candidatos[] = {
@@ -44,8 +37,7 @@ static ALLEGRO_FONT* carregar_fonte(int tamanho)
     return al_create_builtin_font();
 }
 
-/* Carrega o menu.png: tenta a pasta do projeto e algumas pastas acima,
- * primeiro a partir da pasta de trabalho e depois da pasta do executável. */
+/* Carrega o menu.png, a IA nos auxiliou pois o arquivo não estava no lugar certo e não carregava no jogo */
 static ALLEGRO_BITMAP* carregar_menu(void)
 {
     const char* nomes[5] = { "menu.png", "../menu.png", "../../menu.png", "../../gramatical/menu.png", "assets/menu.png" };

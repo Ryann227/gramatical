@@ -1,23 +1,18 @@
-/*
- * logica.c - Regras do Gramatical Tower (sem Allegro).
- *
- * Seções:
- *   1. Dados, utilidades e ranking
+﻿/*   1. Dados, utilidades e ranking
  *   2. Colisão
  *   3. Montagem das fases (4 fases)
  *   4. Feitiços (Pena Tinteiro)
  *   5. Atualização por frame (palavras, jogador, inimigos)
  */
+
 #define _CRT_SECURE_NO_WARNINGS
 #include "jogo.h"
-
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
 
- /* ------------------------------------------------------------------ */
- /* 1. Dados, utilidades e ranking                                      */
- /* ------------------------------------------------------------------ */
+ /*1. Dados, utilidades e ranking*/
+
 
 const char* const NOME_CLASSE[CL_TOTAL] = { "Substantivo", "Adjetivo", "Verbo", "Advérbio" };
 const char* const NOME_CLASSE_MIN[CL_TOTAL] = { "substantivo", "adjetivo", "verbo", "advérbio" };
@@ -56,7 +51,6 @@ const char* const DESC_RANK[RANK_TOTAL] = {
 #define VEL_PLAT        100.0f    /* plataforma móvel normal  */
 #define VEL_PLAT_LENTA  35.0f     /* com o advérbio "lentamente" */
 
-/* Pontuação (não existe mais cronômetro: o ranking é por desempenho). */
 #define PTS_DESAFIO     40        /* primeiro feitiço numa palavra         */
 #define PTS_REPETIDO    10        /* feitiço extra na mesma palavra        */
 #define PTS_PARCIAL     30        /* acerto parcial em golem/chefe         */
@@ -146,6 +140,7 @@ static int tile_solido(const Jogo* j, int col, int lin)
     return j->mapa[lin][col] == '#';
 }
 
+/* [IA] Colisão: testa se um retângulo bate em algum tile ou palavra sólida. */
 int jogo_colide(const Jogo* j, float x, float y, float w, float h)
 {
     int c0 = (int)floorf(x / TILE);
@@ -166,6 +161,7 @@ int jogo_colide(const Jogo* j, float x, float y, float w, float h)
     return 0;
 }
 
+/* Vê se o jogador está pisando em uma plataforma congelada (escorrega). */
 static int em_gelo(const Jogo* j)
 {
     const Jogador* p = &j->jog;
@@ -179,9 +175,7 @@ static int em_gelo(const Jogo* j)
     return 0;
 }
 
-/* ------------------------------------------------------------------ */
 /* 3. Montagem das fases                                               */
-/* ------------------------------------------------------------------ */
 
 static void bloco(Jogo* j, int c0, int c1, int l0, int l1)
 {
@@ -306,7 +300,7 @@ static void construir_fase1(Jogo* j)
 
     nova_palavra(j, PAL_PLATAFORMA, "plataforma",
         13 * TILE, 14 * TILE, 4 * TILE, TILE,
-        13 * TILE, 13 * TILE);                   /* sem movimento */
+        12 * TILE, 14 * TILE);                   /* vai e volta (precisa do verbo) */
     nova_palavra(j, PAL_PLATAFORMA, "plataforma",
         29 * TILE, 14 * TILE, 4 * TILE, TILE,
         29 * TILE, 35 * TILE);                   /* vai e volta   */
@@ -647,6 +641,24 @@ static void pontuar_palavra(Jogo* j, Palavra* p)
     }
 }
 
+/* Guardiões com mais de 1 de vida trocam de palavra (e de classe) a cada
+ * acerto que não os derrota. 8 palavras por classe, sem repetir as do cenário. */
+static const char* const PALAVRAS_TROCA[CL_TOTAL][8] = {
+    { "pena", "folha", "estante", "vitral", "relíquia", "sombra", "eco", "letra" },          /* substantivo */
+    { "sábio", "cruel", "imenso", "nobre", "velho", "esquecida", "ruidoso", "perdido" },     /* adjetivo    */
+    { "apagou", "rasgou", "lembrou", "destruiu", "esqueceu", "leu", "queimou", "guardou" },  /* verbo       */
+    { "jamais", "agora", "hoje", "antes", "depois", "assim", "apenas", "quase" }             /* advérbio    */
+};
+
+/* [IA] Troca a palavra e a classe do guardião forte a cada acerto. */
+static void trocar_palavra(Jogo* j, Inimigo* e)
+{
+    int nova = (e->classe + 1 + j->troca_n % (CL_TOTAL - 1)) % CL_TOTAL;   /* sempre outra classe */
+    snprintf(e->texto, sizeof(e->texto), "%s", PALAVRAS_TROCA[nova][(j->troca_n / 2) % 8]);
+    e->classe = nova;
+    j->troca_n++;
+}
+
 static void lancar_em_inimigo(Jogo* j, Inimigo* e)
 {
     int cl = j->selecionada;
@@ -660,7 +672,8 @@ static void lancar_em_inimigo(Jogo* j, Inimigo* e)
 
         if (e->vida > 0) {
             pontuar(j, PTS_PARCIAL);
-            snprintf(buf, sizeof(buf), "\"%s\" resistiu! Faltam %d acerto(s).",
+            trocar_palavra(j, e);          /* a palavra muda a cada acerto */
+            snprintf(buf, sizeof(buf), "Resistiu! Virou \"%s\". Faltam %d acerto(s).",
                 e->texto, e->vida);
             jogo_mensagem(j, buf, MSG_BOA);
             return;
@@ -791,6 +804,25 @@ void jogo_clique(Jogo* j, float mx, float my)
         jogo_mensagem(j, "Muito longe! Aproxime-se da palavra.", MSG_RUIM);
         return;
     }
+    /* efeito visual: um raio sai da ponta da varinha e vai ate o alvo */
+    j->feitico_tempo = 0.3f;
+    j->feitico_classe = j->selecionada;
+    if (tipo == ALVO_INIMIGO) {
+        j->feitico_x = j->inimigos[idx].x + j->inimigos[idx].w / 2;
+        j->feitico_y = j->inimigos[idx].y + j->inimigos[idx].h / 2;
+    }
+    else {
+        j->feitico_x = j->palavras[idx].x + j->palavras[idx].w / 2;
+        j->feitico_y = j->palavras[idx].y + j->palavras[idx].h / 2;
+    }
+    {
+        float cx = j->jog.x + j->jog.w / 2 + 4 * j->jog.olhando, cy = j->jog.y + j->jog.h / 2 + 2;
+        float dx = j->feitico_x - cx, dy = j->feitico_y - cy;
+        float d = sqrtf(dx * dx + dy * dy);
+        if (d < 1.0f) d = 1.0f;
+        j->feitico_x0 = cx + dx / d * 18.0f;     /* ponta da varinha */
+        j->feitico_y0 = cy + dy / d * 18.0f;
+    }
     if (tipo == ALVO_INIMIGO) lancar_em_inimigo(j, &j->inimigos[idx]);
     else                      lancar_em_palavra(j, &j->palavras[idx], j->selecionada);
 }
@@ -866,6 +898,8 @@ static void atualizar_palavras(Jogo* j, float dt)
     }
 }
 
+/* [IA] Física do jogador: andar, pulo com "coyote time" (pular um instante
+ * depois de sair da borda), gravidade, gelo e colisão eixo X e eixo Y. */
 static void mover_jogador(Jogo* j, const Entrada* in, float dt)
 {
     Jogador* p = &j->jog;
@@ -922,6 +956,7 @@ static void mover_jogador(Jogo* j, const Entrada* in, float dt)
     }
 }
 
+/* [IA] Movimento dos guardiões: patrulha, voo em onda e teletransporte. */
 static void atualizar_inimigos(Jogo* j, float dt)
 {
     Jogador* p = &j->jog;
@@ -973,6 +1008,7 @@ void jogo_atualizar(Jogo* j, const Entrada* in, float dt)
     j->tempo_anim += dt;
     if (j->msg_tempo > 0.0f) j->msg_tempo -= dt;
     if (j->aviso_tempo > 0.0f) j->aviso_tempo -= dt;
+    if (j->feitico_tempo > 0.0f) j->feitico_tempo -= dt;
     if (j->analise.tempo > 0.0f) j->analise.tempo -= dt; else j->analise.ativa = 0;
 
     if (j->tela != TELA_JOGANDO) return;

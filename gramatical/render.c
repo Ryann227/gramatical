@@ -1,9 +1,8 @@
-/*
- * render.c - Desenho do Gramatical Tower.
+﻿/*
+ * render.c - desenha o jogo na tela.
+ * Quase tudo é feito com retângulos, círculos e linhas do Allegro.
  *
- * Tudo é desenhado com primitivas (retângulos, círculos, linhas), então o
- * jogo roda sem nenhum arquivo de imagem. Quando o grupo tiver sprites,
- * basta trocar o corpo das funções desenha_* por al_draw_bitmap.
+ * Marcas: [IA] = parte feita com ajuda de IA (mais complexa).
  */
 #define _CRT_SECURE_NO_WARNINGS
 #include "render.h"
@@ -15,10 +14,9 @@
 #include <string.h>
 
  /* ------------------------------------------------------------------ */
- /* Acentos: o Visual Studio pode gravar os textos do código em Windows-1252
-  * em vez de UTF-8. O Allegro só lê UTF-8 e PARA de desenhar no primeiro
-  * acento. A função u8() confere o texto: se já for UTF-8 válido, usa como
-  * está; se não, converte de Windows-1252 para UTF-8.                      */
+ /* [IA] Acentos: o Visual Studio às vezes salva os textos num formato que
+  * o Allegro não entende, e o texto some a partir do primeiro acento.
+  * A função u8() arruma o texto antes de desenhar.                        */
   /* ------------------------------------------------------------------ */
 static int utf8_valido(const char* s)
 {
@@ -68,9 +66,8 @@ static const char* u8(const char* s)
 #define al_draw_multiline_text(f, c, x, y, w, lh, fl, t) \
         al_draw_multiline_text((f), (c), (x), (y), (w), (lh), (fl), u8(t))
 
-/* ------------------------------------------------------------------ */
-/* Cores e helpers                                                     */
-/* ------------------------------------------------------------------ */
+/* Cores*/
+
 
 static ALLEGRO_COLOR C(int r, int g, int b) { return al_map_rgb(r, g, b); }
 
@@ -122,10 +119,24 @@ static void texto_sombra(const ALLEGRO_FONT* f, ALLEGRO_COLOR c, float x, float 
     al_draw_text((ALLEGRO_FONT*)f, c, x, y, flags, s);
 }
 
+/* Deixa o texto em MAIÚSCULAS, inclusive as letras acentuadas (é -> É, ã -> Ã).
+ * [IA] converte para UTF-8 e troca os pares de bytes das letras latinas. */
 static void maiusculas(char* dst, size_t n, const char* src)
 {
-    size_t i;
-    for (i = 0; i + 1 < n && src[i]; i++) dst[i] = (char)toupper((unsigned char)src[i]);
+    size_t i = 0;
+    src = u8(src);
+    while (*src && i + 2 < n) {
+        unsigned char c = (unsigned char)*src;
+        if (c == 0xC3 && (unsigned char)src[1] >= 0xA0 && (unsigned char)src[1] <= 0xBE && (unsigned char)src[1] != 0xB7) {
+            dst[i++] = (char)0xC3;                          /* letra acentuada minúscula */
+            dst[i++] = (char)((unsigned char)src[1] - 0x20);
+            src += 2;
+        }
+        else {
+            dst[i++] = (char)toupper(c);
+            src++;
+        }
+    }
     dst[i] = '\0';
 }
 
@@ -142,7 +153,8 @@ static void desenha_coracao(float x, float y, float s, ALLEGRO_COLOR c)
         x, y + s * 0.62f, c);
 }
 
-/* Ícone redondo de cada classe gramatical (igual ao One Sheet). */
+/* Ícone redondo de cada classe gramatical*/
+
 static void desenha_icone(int cl, float cx, float cy, float r)
 {
     ALLEGRO_COLOR branco = C(250, 245, 230);
@@ -177,9 +189,7 @@ static void desenha_icone(int cl, float cx, float cy, float r)
     }
 }
 
-/* ------------------------------------------------------------------ */
 /* Mundo                                                               */
-/* ------------------------------------------------------------------ */
 
 static void desenha_fundo(const Jogo* j)
 {
@@ -269,13 +279,13 @@ static void desenha_palavra(const Jogo* j, const Palavra* p, const Fontes* f)
         if (!p->materializada) {                 /* palavra dormente */
             al_draw_filled_rectangle(x, y, x + w, y + h, CA(90, 160, 255, 28));
             al_draw_rectangle(x, y, x + w, y + h, CA(120, 190, 255, 170), 1.5f);
-            texto(f->normal, C(160, 205, 255), x + w / 2, ty, ALLEGRO_ALIGN_CENTRE, p->texto);
+            texto(f->normal, C(160, 205, 255), x + w / 2, ty, ALLEGRO_ALIGN_CENTRE, "?");
         }
         else if (!p->congelada) {              /* matéria */
             al_draw_filled_rectangle(x - 3, y - 3, x + w + 3, y + h + 3, CA(80, 190, 255, 45));
             al_draw_filled_rectangle(x, y, x + w, y + h, C(36, 64, 140));
             al_draw_rectangle(x + 1, y + 1, x + w - 1, y + h - 1, C(90, 200, 255), 2.0f);
-            texto(f->normal, C(235, 245, 255), x + w / 2, ty, ALLEGRO_ALIGN_CENTRE, p->texto);
+            texto(f->normal, C(235, 245, 255), x + w / 2, ty, ALLEGRO_ALIGN_CENTRE, "?");
         }
         else {                                 /* congelada */
             al_draw_filled_rectangle(x, y, x + w, y + h, C(160, 220, 255));
@@ -284,7 +294,7 @@ static void desenha_palavra(const Jogo* j, const Palavra* p, const Fontes* f)
                 float ix = x + 10 + k * ((w - 20) / 5.0f);
                 al_draw_filled_triangle(ix - 5, y + h, ix + 5, y + h, ix, y + h + 8 + (k % 2) * 4, C(200, 240, 255));
             }
-            texto(f->normal, C(20, 50, 100), x + w / 2, ty, ALLEGRO_ALIGN_CENTRE, p->texto);
+            texto(f->normal, C(20, 50, 100), x + w / 2, ty, ALLEGRO_ALIGN_CENTRE, "?");
         }
         if (p->movendo) {                        /* setinhas laterais */
             al_draw_filled_triangle(x - 12, y + h / 2, x - 4, y + h / 2 - 6, x - 4, y + h / 2 + 6, C(110, 230, 130));
@@ -303,14 +313,14 @@ static void desenha_palavra(const Jogo* j, const Palavra* p, const Fontes* f)
                 float by = y + 4 + fabsf(sinf(j->tempo_anim * 2.0f + k * 1.3f)) * 10;
                 al_draw_filled_circle(bx, by, 3, C(255, 190, 70));
             }
-            texto_sombra(f->normal, C(255, 235, 200), x + w / 2, y + 18, ALLEGRO_ALIGN_CENTRE, p->texto);
+            texto_sombra(f->normal, C(255, 235, 200), x + w / 2, y + 18, ALLEGRO_ALIGN_CENTRE, "?");
         }
         else {
             al_draw_filled_rectangle(x, y, x + w, y + h, C(140, 205, 245));
             al_draw_rectangle(x + 1, y + 1, x + w - 1, y + h - 1, C(255, 255, 255), 2.0f);
             al_draw_line(x + 20, y + 10, x + 70, y + 60, CA(255, 255, 255, 130), 1.5f);
             al_draw_line(x + w - 40, y + 6, x + w - 90, y + 70, CA(255, 255, 255, 130), 1.5f);
-            texto(f->normal, C(20, 50, 100), x + w / 2, y + 18, ALLEGRO_ALIGN_CENTRE, p->texto);
+            texto(f->normal, C(20, 50, 100), x + w / 2, y + 18, ALLEGRO_ALIGN_CENTRE, "?");
         }
     }
     else {                                     /* espinhos */
@@ -322,7 +332,7 @@ static void desenha_palavra(const Jogo* j, const Palavra* p, const Fontes* f)
                     ix, y + 2 + (k % 2) * 4, C(214, 62, 56));
                 al_draw_filled_triangle(ix - 3, y + h, ix + 3, y + h, ix, y + 9, C(255, 150, 130));
             }
-            texto(f->pequena, C(255, 150, 140), x + w / 2, y - 22, ALLEGRO_ALIGN_CENTRE, p->texto);
+            texto(f->pequena, C(255, 150, 140), x + w / 2, y - 22, ALLEGRO_ALIGN_CENTRE, "?");
         }
         else {
             al_draw_filled_rounded_rectangle(x, y + 4, x + w, y + h, 4, 4, C(150, 210, 245));
@@ -330,7 +340,7 @@ static void desenha_palavra(const Jogo* j, const Palavra* p, const Fontes* f)
             for (k = 0; k < 4; k++)
                 al_draw_line(x + 12 + k * (w - 24) / 3.0f, y + 6,
                     x + 4 + k * (w - 24) / 3.0f, y + h - 2, CA(255, 255, 255, 120), 1.0f);
-            texto(f->pequena, C(20, 50, 100), x + w / 2, y - 22, ALLEGRO_ALIGN_CENTRE, p->texto);
+            texto(f->pequena, C(20, 50, 100), x + w / 2, y - 22, ALLEGRO_ALIGN_CENTRE, "?");
         }
     }
     if (p->brilho > 0.0f)
@@ -454,9 +464,97 @@ static void desenha_jogador(const Jogo* j)
     al_draw_filled_circle(ponta_x, ponta_y, 2.5f, C(190, 245, 255));
 }
 
-/* ------------------------------------------------------------------ */
-/* HUD                                                                 */
-/* ------------------------------------------------------------------ */
+static ALLEGRO_COLOR cor_alfa(ALLEGRO_COLOR c, int a)
+{
+    unsigned char r, g, b;
+    al_unmap_rgb(c, &r, &g, &b);
+    return al_map_rgba(r, g, b, a);
+}
+
+/* Efeito de poder: um raio sai da ponta da varinha e voa ate o alvo.
+ * [IA] o desenho do raio (rastro que afina) foi feito com ajuda de IA. */
+static void desenha_feitico(const Jogo* j)
+{
+    float t, dx, dy, d, ux, uy, hx, hy, cauda;
+    int i;
+    const int N = 8;
+    ALLEGRO_COLOR c;
+
+    if (j->feitico_tempo <= 0.0f) return;
+    t = 1.0f - j->feitico_tempo / 0.3f;       /* 0 -> 1: progresso do raio */
+    dx = j->feitico_x - j->feitico_x0; dy = j->feitico_y - j->feitico_y0;
+    d = sqrtf(dx * dx + dy * dy);
+    if (d < 1.0f) return;
+    ux = dx / d; uy = dy / d;
+    hx = j->feitico_x0 + dx * t;              /* ponta do raio */
+    hy = j->feitico_y0 + dy * t;
+    cauda = d * t < 60.0f ? d * t : 60.0f;    /* tamanho do rastro */
+    c = cor_classe(j->feitico_classe);
+
+    for (i = 0; i < N; i++) {                 /* rastro: fino atras, grosso na frente */
+        float a0 = cauda * (N - i) / N, a1 = cauda * (N - i - 1) / N;
+        float espessura = 1.5f + 4.0f * (i + 1) / N;
+        al_draw_line(hx - ux * a0, hy - uy * a0, hx - ux * a1, hy - uy * a1, cor_alfa(c, 120 + i * 17), espessura);
+        al_draw_line(hx - ux * a0, hy - uy * a0, hx - ux * a1, hy - uy * a1, CA(255, 255, 255, 60 + i * 22), espessura * 0.4f);
+    }
+}
+
+/* Dica (enigma) de cada palavra do cenario: nao diz a resposta, so da pistas. Temos que fazer bem feito isso */
+/* Palavras-exemplo de cada classe. A dica usa uma diferente para cada
+ /* 20 palavras por classe, todas diferentes entre si e dos guardiões: cada
+  * palavra do cenário (fase x posição) usa uma palavra que nunca se repete. */
+
+static const char* const EX_SUBST[] = {
+    "ponte", "escada", "tábua", "passagem", "muro",
+    "torre", "caminho", "chave", "livro", "porta",
+    "tinta", "página", "degrau", "corda", "árvore",
+    "barco", "rio", "castelo", "vela", "mesa"
+};
+static const char* const EX_ADJ[] = {
+    "gelada", "fria", "nevada", "dura", "rígida",
+    "cristalina", "glacial", "lisa", "transparente", "silenciosa",
+    "antiga", "escura", "pesada", "brilhante", "enorme",
+    "pálida", "calma", "vazia", "longa", "funda"
+};
+static const char* const EX_VERBO[] = {
+    "andar", "deslizar", "avança", "caminha", "flutua",
+    "corre", "voa", "desce", "sobe", "escreve",
+    "salta", "navega", "gira", "cruza", "atravessa",
+    "move", "anda", "segue", "foge", "parte"
+};
+static const char* const EX_ADV[] = {
+    "serenamente", "devagar", "calmamente", "suavemente", "pacientemente",
+    "depressa", "ontem", "aqui", "muito", "bem",
+    "sempre", "nunca", "talvez", "logo", "cedo",
+    "longe", "rapidamente", "silenciosamente", "cuidadosamente", "lá"
+};
+
+/* [IA] Monta a pergunta da dica de cada palavra do cenário. */
+static const char* dica_palavra(const Jogo* j, const Palavra* p, char* buf, size_t n)
+{
+    int k = j->fase * 5 + (int)(p - j->palavras);   /* único por fase e posição (máx. 5 por fase) */
+    const char* pergunta;
+    const char* ex;
+
+    if (p->tipo == PAL_LAVA) {
+        if (p->congelada) return "A lava esfriou: agora dá para pisar.";
+        pergunta = "Para congelar a lava"; ex = EX_ADJ[k % 20];
+    }
+    else if (p->tipo == PAL_ESPINHO) {
+        if (p->congelada) return "Os espinhos viraram gelo: não machucam mais.";
+        pergunta = "Para desarmar os espinhos"; ex = EX_ADJ[k % 20];
+    }
+    else if (!p->materializada) { pergunta = "Para dar matéria à plataforma"; ex = EX_SUBST[k % 20]; }
+    else if (p->movendo && !p->lenta) { pergunta = "Para ela andar mais devagar"; ex = EX_ADV[k % 20]; }
+    else if (p->movendo) { pergunta = "Para congelar a plataforma"; ex = EX_ADJ[k % 20]; }
+    else if (p->congelada) return "A plataforma virou gelo, e gelo escorrega!";
+    else { pergunta = "Para a plataforma se mover"; ex = EX_VERBO[k % 20]; }
+
+    snprintf(buf, n, "%s, a palavra '%s' pertence a qual classe?", pergunta, ex);
+    return buf;
+}
+
+/* HUD         */
 
 static void desenha_hud(const Jogo* j, const Fontes* f)
 {
@@ -536,7 +634,7 @@ static void desenha_hud(const Jogo* j, const Fontes* f)
 static void desenha_tooltip(const Jogo* j, const Fontes* f)
 {
     int idx = 0, alcance = 0, tipo;
-    char buf[96];
+    char buf[160];
     float tw, x, y;
 
     tipo = jogo_alvo(j, j->mouse_x, j->mouse_y, &idx, &alcance);
@@ -551,14 +649,8 @@ static void desenha_tooltip(const Jogo* j, const Fontes* f)
     }
     else {
         const Palavra* p = &j->palavras[idx];
-        const char* estado;
-        if (p->tipo == PAL_LAVA)          estado = p->congelada ? "congelada" : "perigosa";
-        else if (p->tipo == PAL_ESPINHO)  estado = p->congelada ? "desarmados" : "perigosos";
-        else if (!p->materializada)       estado = "dormente";
-        else if (p->movendo)              estado = p->lenta ? "em movimento lento" : "em movimento";
-        else if (p->congelada)            estado = "congelada";
-        else                              estado = "sólida";
-        snprintf(buf, sizeof(buf), "\"%s\" (%s)", p->texto, estado);
+        char dica[128];
+        snprintf(buf, sizeof(buf), "%s", dica_palavra(j, p, dica, sizeof(dica)));
     }
     if (!alcance) {
         size_t n = strlen(buf);
@@ -585,9 +677,7 @@ static void desenha_aviso(const Jogo* j, const Fontes* f)
     texto_sombra(f->grande, CA(255, 225, 140, a), LARGURA_TELA / 2, 200, ALLEGRO_ALIGN_CENTRE, j->aviso);
 }
 
-/* ------------------------------------------------------------------ */
 /* Telas                                                               */
-/* ------------------------------------------------------------------ */
 
 static void botao(const Jogo* j, const Fontes* f, float x, float y, float w, float h, const char* t)
 {
@@ -656,18 +746,23 @@ static void tela_intro(const Jogo* j, const Fontes* f)
     texto(f->normal, C(230, 225, 240), 150, 176, ALLEGRO_ALIGN_LEFT, "R: reiniciar a partida      ESC: voltar ao menu");
 
     for (i = 0; i < CL_TOTAL; i++) {
-        desenha_icone(i, 166, 216.0f + i * 30, 12);
-        texto(f->normal, C(235, 225, 200), 190, 208.0f + i * 30, ALLEGRO_ALIGN_LEFT, classes[i]);
+        desenha_icone(i, 166, 210.0f + i * 26, 11);
+        texto(f->normal, C(235, 225, 200), 190, 200.0f + i * 26, ALLEGRO_ALIGN_LEFT, classes[i]);
     }
 
-    al_draw_line(150, 344, LARGURA_TELA - 150, 344, CA(160, 140, 100, 120), 1.0f);
-    texto(f->pequena, C(255, 214, 120), 150, 352, ALLEGRO_ALIGN_LEFT,
+    texto(f->pequena, C(180, 235, 190), 150, 308, ALLEGRO_ALIGN_LEFT,
+        "As palavras do cenário aparecem como \"?\". Passe o mouse sobre elas para ler a pergunta e");
+    texto(f->pequena, C(180, 235, 190), 150, 326, ALLEGRO_ALIGN_LEFT,
+        "adivinhar a classe certa. Ao lançar o feitiço, um raio sai da varinha em direção ao alvo.");
+
+    al_draw_line(150, 354, LARGURA_TELA - 150, 354, CA(160, 140, 100, 120), 1.0f);
+    texto(f->pequena, C(255, 214, 120), 150, 362, ALLEGRO_ALIGN_LEFT,
         "RANKING (não existe mais cronômetro): guardião restaurado +120 a +500, feitiço novo numa palavra +40,");
-    texto(f->pequena, C(255, 214, 120), 150, 372, ALLEGRO_ALIGN_LEFT,
+    texto(f->pequena, C(255, 214, 120), 150, 382, ALLEGRO_ALIGN_LEFT,
         "fase concluída +200 e +50 por vida. Classe errada -15, dano ou queda -40.");
-    texto(f->pequena, C(200, 230, 255), 150, 396, ALLEGRO_ALIGN_LEFT,
+    texto(f->pequena, C(200, 230, 255), 150, 406, ALLEGRO_ALIGN_LEFT,
         "No fim das 4 fases o rank vai de D (Rabisco) até S (Escriba Lendário). O recorde aparece no fim da partida.");
-    texto(f->pequena, C(255, 170, 160), 150, 420, ALLEGRO_ALIGN_LEFT,
+    texto(f->pequena, C(255, 170, 160), 150, 430, ALLEGRO_ALIGN_LEFT,
         "A saída de cada fase só abre com todos os guardiões restaurados!");
 
     botao(j, f, SUB_VOLTAR_X_INTRO, SUB_Y, SUB_W, SUB_H, "VOLTAR");
@@ -713,9 +808,7 @@ static void tela_fim(const Jogo* j, const Fontes* f, int vitoria)
         "R para jogar de novo     ESC para o menu");
 }
 
-/* ------------------------------------------------------------------ */
 /* Entrada principal do desenho                                        */
-/* ------------------------------------------------------------------ */
 
 void render_jogo(const Jogo* j, const Fontes* f)
 {
@@ -738,6 +831,7 @@ void render_jogo(const Jogo* j, const Fontes* f)
     for (i = 0; i < j->n_palavras; i++) desenha_palavra(j, &j->palavras[i], f);
     for (i = 0; i < j->n_inimigos; i++) if (j->inimigos[i].vivo) desenha_inimigo(j, &j->inimigos[i], f);
     desenha_jogador(j);
+    desenha_feitico(j);
 
     /* Destaque do alvo sob o mouse (amarelo = no alcance, vermelho = longe) */
     if (j->tela == TELA_JOGANDO) {

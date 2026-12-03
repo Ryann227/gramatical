@@ -1,7 +1,4 @@
-/*
- * render.h - Desenho do jogo com Allegro 5 (primitives + font).
- */
-#ifndef RENDER_H
+﻿#ifndef RENDER_H
 #define RENDER_H
 
 #include <allegro5/allegro.h>
@@ -17,4 +14,4 @@ typedef struct {
 
 void render_jogo(const Jogo* j, const Fontes* f);
 
-#endif#pragma once
+#endif

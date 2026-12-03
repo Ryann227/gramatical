@@ -1,10 +1,5 @@
-/*
+﻿/*
  * jogo.h - Tipos, constantes e funções da lógica do Gramatical Tower.
- *
- * Este módulo NÃO depende do Allegro: toda a regra do jogo (física,
- * feitiços, inimigos, fases, pontuação) fica em logica.c. Assim dá para
- * testar a lógica sem abrir janela e trocar a parte gráfica sem mexer
- * nas regras.
  */
 #ifndef JOGO_H
 #define JOGO_H
@@ -128,7 +123,7 @@ typedef struct {
     float tempo;
 } Analise;
 
-/* Entrada do jogador no frame atual (preenchida pelo main.c). */
+/* Entrada do jogador no frame atual */
 typedef struct {
     int esquerda, direita;
     int pulo_segurando;
@@ -159,7 +154,7 @@ typedef struct {
     int        derrotados;
     float      mouse_x, mouse_y;    /* posição do mouse em coords de tela    */
 
-    /* --- fases e ranking --- */
+    /* fases e ranking */
     int        fase;                       /* 0 .. N_FASES-1                */
     int        pontos;                     /* pontuação acumulada           */
     int        desafios;                   /* desafios já cumpridos         */
@@ -169,6 +164,13 @@ typedef struct {
     int        recorde;                    /* melhor pontuação (ranking.txt)*/
     char       aviso[64];                  /* faixa "FASE 2: ..."           */
     float      aviso_tempo;
+
+    /* efeito da varinha */
+    int        troca_n;                    /* conta trocas de palavra dos guardioes fortes */
+    float      feitico_tempo;              /* segundos restantes do efeito  */
+    int        feitico_classe;             /* cor do efeito = classe lancada*/
+    float      feitico_x0, feitico_y0;     /* de onde o raio sai (varinha)  */
+    float      feitico_x, feitico_y;       /* onde o feitico acertou (mundo)*/
 } Jogo;
 
 extern const char* const NOME_CLASSE[CL_TOTAL];      /* "Substantivo"...  */
